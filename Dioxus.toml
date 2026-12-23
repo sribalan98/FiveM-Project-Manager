@@ -1,0 +1,9 @@
+[application]
+name = "FiveM Project Manager"
+default_platform = "desktop"
+
+[web.app]
+title = "FiveM Project Manager"
+
+[desktop]
+window.title = "FiveM Project Manager"

@@ -1,0 +1,143 @@
+@import "tailwindcss";
+@source "./src/**/*.{rs,html,css}";
+
+:root {
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #111114;
+  --card-foreground: #fafafa;
+  --popover: #111114;
+  --popover-foreground: #fafafa;
+  --primary: #f97316;
+  --primary-foreground: #09090b;
+  --secondary: #1e1e24;
+  --secondary-foreground: #fafafa;
+  --muted: #1a1a20;
+  --muted-foreground: #a1a1aa;
+  --accent: #27272f;
+  --accent-foreground: #fafafa;
+  --destructive: #ef4444;
+  --destructive-foreground: #fafafa;
+  --border: #27272a;
+  --input: #27272a;
+  --ring: #f97316;
+  --radius: 0.5rem;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  border-color: var(--border);
+  box-sizing: border-box;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #09090b;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
+
+/* Modern Web Guidance & Liquid Glass Polish Layer */
+:root {
+  color-scheme: dark;
+  accent-color: #f97316;
+  --scrollbar-thumb: #52525b;
+  --scrollbar-track: #18181b;
+}
+
+html {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+@supports not (scrollbar-color: auto) {
+  html {
+    scrollbar-width: auto;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+body {
+  background-image:
+    radial-gradient(ellipse 60% 45% at 12% 0%, rgba(249, 115, 22, 0.08), transparent 65%),
+    radial-gradient(ellipse 50% 40% at 88% 100%, rgba(56, 189, 248, 0.06), transparent 65%);
+}
+
+:where(button) {
+  transition:
+    background-color 150ms ease-out,
+    border-color 150ms ease-out,
+    box-shadow 150ms ease-out,
+    scale 120ms ease-out;
+}
+
+button:active:not(:disabled) {
+  scale: 0.97;
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid #f97316;
+  outline-offset: 2px;
+}
+
+.rounded-xl.border {
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.05),
+    0 12px 32px -12px rgba(0, 0, 0, 0.55);
+}
+
+/* Desktop App Selection Policy (Modern Web UX) */
+header,
+aside,
+nav,
+button,
+label,
+th,
+h1,
+h2,
+h3,
+[role="tab"],
+.select-none {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+pre,
+code,
+.font-mono,
+.selectable {
+  -webkit-user-select: text;
+  user-select: text;
+}

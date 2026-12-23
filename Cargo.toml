@@ -1,0 +1,32 @@
+[package]
+name = "fivem-project-manager"
+version = "0.1.0"
+edition = "2021"
+description = "Pure Rust desktop manager for FiveM servers, FXServer artifacts, XAMPP status, and embedded txAdmin"
+
+[dependencies]
+dioxus = { version = "0.7", features = ["desktop"] }
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
+sevenz-rust2 = "0.29"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+flate2 = "1"
+futures-util = "0.3"
+regex = "1"
+anyhow = "1"
+thiserror = "2"
+open = "5"
+rfd = "0.15"
+tw_merge = "0.1"
+sysinfo = "0.33"
+
+[dev-dependencies]
+tempfile = "3"
+
+[features]
+default = ["desktop"]
+desktop = ["dioxus/desktop"]
