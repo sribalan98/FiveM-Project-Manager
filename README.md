@@ -23,14 +23,27 @@ Pure Rust desktop control center for managing local **FiveM** servers, **FXServe
 # Run tests
 cargo test
 
-# Development
-dx serve --platform desktop
+# Development (Windows gnullvm toolchain)
+.\run.ps1
+# or: dx serve --platform desktop
 
 # Release build
-dx build --platform desktop --release
+$env:RUSTUP_TOOLCHAIN = "stable-x86_64-pc-windows-gnullvm"
+cargo build --release
 ```
 
-## Data Locations
+## Portable Mode
+
+Place `FiveM-Project-Manager.dll` beside `FiveM-Project-Manager.exe` and `WebView2Loader.dll` (included in the [v0.1.1 Portable Release](https://github.com/sribalan98/FiveM-Project-Manager/releases/tag/v0.1.1)) to keep all app data self-contained inside the executable's folder:
+
+- Registry & settings: `.\data\registry.json` (with `.bak` recovery)
+- FXServer artifact cache: `.\data\artifacts\`
+- WebView2 cache/session data: `.\data\webview2\`
+
+## Data Locations (Standard Mode)
+
+When `FiveM-Project-Manager.dll` is not present beside the executable, standard Windows AppData folders are used:
 
 - Registry: `%APPDATA%\FiveM-Project-Manager\registry.json`
 - Artifact cache: `%LOCALAPPDATA%\FiveM-Project-Manager\artifacts\`
+- Per-server DB backups: `<server_root>\db-backups\`
