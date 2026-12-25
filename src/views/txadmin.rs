@@ -86,7 +86,19 @@ pub fn TxAdminView(
     let url = format!("http://localhost:{port}");
     let url_open = url.clone();
     let url_native = url.clone();
-    let reachable = is_tcp_port_open(port);
+    let mut reachable_sig = use_signal(|| false);
+    use_effect(move || {
+        let _ = tick();
+        spawn(async move {
+            let ok = tokio::task::spawn_blocking(move || is_tcp_port_open(port))
+                .await
+                .unwrap_or(false);
+            if reachable_sig() != ok {
+                reachable_sig.set(ok);
+            }
+        });
+    });
+    let reachable = reachable_sig();
     let cache_dir = PathBuf::from(&reg.settings.artifact_cache_dir);
     let detected_pin = target
         .as_ref()

@@ -71,13 +71,17 @@ pub struct AppSettings {
 
 impl Default for AppSettings {
     fn default() -> Self {
-        let local_app = std::env::var("LOCALAPPDATA")
-            .unwrap_or_else(|_| "C:\\Users\\Default\\AppData\\Local".to_string());
-        let artifact_cache_dir = PathBuf::from(local_app)
-            .join("FiveM-Project-Manager")
-            .join("artifacts")
-            .to_string_lossy()
-            .to_string();
+        let artifact_cache_dir = if let Some(data_dir) = portable_data_dir() {
+            data_dir.join("artifacts").to_string_lossy().to_string()
+        } else {
+            let local_app = std::env::var("LOCALAPPDATA")
+                .unwrap_or_else(|_| "C:\\Users\\Default\\AppData\\Local".to_string());
+            PathBuf::from(local_app)
+                .join("FiveM-Project-Manager")
+                .join("artifacts")
+                .to_string_lossy()
+                .to_string()
+        };
 
         Self {
             xampp_path: "C:\\xampp".to_string(),
@@ -171,7 +175,27 @@ pub struct LoadOutcome {
     pub recovered_from_backup: bool,
 }
 
+pub const PORTABLE_MARKER_DLL: &str = "FiveM-Project-Manager.dll";
+
+/// Returns the executable's directory when `FiveM-Project-Manager.dll` sits beside it.
+pub fn portable_root() -> Option<PathBuf> {
+    let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    if exe_dir.join(PORTABLE_MARKER_DLL).is_file() {
+        Some(exe_dir)
+    } else {
+        None
+    }
+}
+
+/// Returns `<exe_dir>\data` in portable mode, or `None` for standard AppData mode.
+pub fn portable_data_dir() -> Option<PathBuf> {
+    portable_root().map(|root| root.join("data"))
+}
+
 pub fn default_registry_path() -> PathBuf {
+    if let Some(data_dir) = portable_data_dir() {
+        return data_dir.join("registry.json");
+    }
     let app_data = std::env::var("APPDATA")
         .unwrap_or_else(|_| "C:\\Users\\Default\\AppData\\Roaming".to_string());
     PathBuf::from(app_data)

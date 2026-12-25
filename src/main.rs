@@ -6,7 +6,9 @@ mod views;
 
 use crate::core::ports::fix_port;
 use crate::core::process::ProcessManager;
-use crate::core::registry::{default_registry_path, load_registry_at, save_registry_at, Registry};
+use crate::core::registry::{
+    default_registry_path, load_registry_at, portable_data_dir, save_registry_at, Registry,
+};
 use crate::core::scanner::sync_server_from_txdata;
 use crate::core::xampp::check_xampp_status;
 use crate::views::artifacts::ArtifactsView;
@@ -37,8 +39,58 @@ fn main() {
         .with_decorations(false)
         .with_inner_size(dioxus::desktop::LogicalSize::new(1280.0, 820.0));
 
-    let cfg = Config::new().with_window(window).with_menu(None);
+    let mut cfg = Config::new().with_window(window).with_menu(None);
+    if let Some(data_dir) = portable_data_dir() {
+        let wv2_dir = data_dir.join("webview2");
+        let _ = std::fs::create_dir_all(&wv2_dir);
+        cfg = cfg.with_data_directory(wv2_dir);
+    }
     dioxus::LaunchBuilder::desktop().with_cfg(cfg).launch(App);
+}
+
+/// Initiates native Win32 caption dragging with properly packed screen coordinates.
+/// Bypasses tao 0.34.8's `drag_window()` bug that passes a stack pointer to `PostMessageW`.
+#[cfg(target_os = "windows")]
+fn begin_window_drag() {
+    use dioxus::desktop::tao::platform::windows::WindowExtWindows;
+
+    #[repr(C)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetCursorPos(lp_point: *mut Point) -> i32;
+        fn ReleaseCapture() -> i32;
+        fn PostMessageW(hwnd: isize, msg: u32, wparam: usize, lparam: isize) -> i32;
+    }
+
+    const WM_NCLBUTTONDOWN: u32 = 0x00A1;
+    const HTCAPTION: usize = 2;
+
+    let win = dioxus::desktop::window();
+    if win.window.fullscreen().is_some() {
+        return;
+    }
+    let hwnd = win.window.hwnd();
+    if hwnd == 0 {
+        return;
+    }
+    let mut pos = Point { x: 0, y: 0 };
+    unsafe {
+        if GetCursorPos(&mut pos) != 0 {
+            let packed = ((pos.y as i16 as u16 as u32) << 16) | (pos.x as i16 as u16 as u32);
+            ReleaseCapture();
+            PostMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, packed as isize);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn begin_window_drag() {
+    dioxus::desktop::window().drag();
 }
 
 #[component]
@@ -71,25 +123,43 @@ fn App() -> Element {
                 let t = tick() + 1;
                 tick.set(t);
 
-                // Every 4s, watch txData folders for servers created/updated in the browser
+                // Every 4s, watch txData folders off the UI thread so window dragging never stalls
                 if t % 2 == 0 {
-                    let mut synced_msg: Option<String> = None;
-                    let mut reg_changed = false;
-                    {
-                        let mut reg = registry.write();
-                        for srv in &mut reg.servers {
+                    let snapshot = registry.read().servers.clone();
+                    if let Ok((updated, msgs)) = tokio::task::spawn_blocking(move || {
+                        let mut changed = Vec::new();
+                        let mut messages = Vec::new();
+                        for mut srv in snapshot {
                             if srv.use_txadmin {
-                                if let Some(msg) = sync_server_from_txdata(srv) {
-                                    reg_changed = true;
-                                    synced_msg = Some(msg);
+                                if let Some(msg) = sync_server_from_txdata(&mut srv) {
+                                    changed.push(srv);
+                                    messages.push(msg);
                                 }
                             }
                         }
-                    }
-                    if reg_changed {
-                        let _ = save_registry_at(&default_registry_path(), &registry.read());
-                        if let Some(m) = synced_msg {
-                            toast.set(Some(m));
+                        (changed, messages)
+                    })
+                    .await
+                    {
+                        if !updated.is_empty() {
+                            let reg_to_save = {
+                                let mut reg = registry.write();
+                                for srv in updated {
+                                    if let Some(existing) =
+                                        reg.servers.iter_mut().find(|s| s.id == srv.id)
+                                    {
+                                        *existing = srv;
+                                    }
+                                }
+                                reg.clone()
+                            };
+                            let _ = tokio::task::spawn_blocking(move || {
+                                save_registry_at(&default_registry_path(), &reg_to_save)
+                            })
+                            .await;
+                            if let Some(m) = msgs.into_iter().last() {
+                                toast.set(Some(m));
+                            }
                         }
                     }
                 }
@@ -133,12 +203,12 @@ fn App() -> Element {
                 class: "flex shrink-0 select-none items-center justify-between border-b border-zinc-800/80 px-3",
                 onmousedown: move |evt| {
                     if evt.trigger_button() == Some(dioxus::html::input_data::MouseButton::Primary) {
-                        let _ = dioxus::desktop::window().drag();
+                        evt.prevent_default();
+                        begin_window_drag();
                     }
                 },
                 ondoubleclick: move |_| {
-                    let win = dioxus::desktop::window();
-                    win.set_maximized(!win.is_maximized());
+                    dioxus::desktop::window().toggle_maximized();
                 },
                 // Traffic light buttons (Close / Minimize / Maximize)
                 div {

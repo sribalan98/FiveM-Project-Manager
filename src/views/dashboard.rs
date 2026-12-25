@@ -2,7 +2,7 @@ use crate::components::server_card::ServerCard;
 use crate::components::ui::{Button, ButtonSize, ButtonVariant, Input};
 use crate::components::xampp_bar::XamppBar;
 use crate::core::config::parse_server_cfg_file;
-use crate::core::ports::detect_conflicts;
+use crate::core::ports::{detect_conflicts, PortConflict};
 use crate::core::process::ProcessManager;
 use crate::core::registry::{Framework, Registry};
 use crate::core::xampp::{check_database_exists, DbCheckStatus, XamppStatus};
@@ -27,11 +27,69 @@ pub fn DashboardView(
     let mut search = use_signal(String::new);
     let mut fw_filter = use_signal(|| Option::<Framework>::None);
     let mut db_statuses = use_signal(HashMap::<String, (Option<String>, DbCheckStatus)>::new);
+    let mut port_conflicts = use_signal(HashMap::<String, Vec<PortConflict>>::new);
 
     // Subscribe to polling tick for live status
     let current_tick = tick();
     let reg = registry.read().clone();
     let xampp = xampp_status.read().clone();
+
+    let running_meta: Vec<(String, String, u16, u16, bool)> = reg
+        .servers
+        .iter()
+        .filter(|s| process_mgr.get_state(&s.id).is_active())
+        .map(|s| {
+            (
+                s.id.clone(),
+                s.name.clone(),
+                s.server_port,
+                s.txadmin_port,
+                s.use_txadmin,
+            )
+        })
+        .collect();
+
+    // Refresh port conflicts OFF the UI thread (avoids 120ms TCP timeout stalls during drag)
+    let pm_for_conflicts = process_mgr.clone();
+    let running_for_conflicts = running_meta.clone();
+    use_effect(move || {
+        let t = tick();
+        let should_run = t == 0 || t % 2 == 0;
+        if !should_run {
+            return;
+        }
+        let servers = registry.read().servers.clone();
+        let active_ids: Vec<String> = servers
+            .iter()
+            .filter(|s| pm_for_conflicts.get_state(&s.id).is_active())
+            .map(|s| s.id.clone())
+            .collect();
+        let meta = running_for_conflicts.clone();
+        spawn(async move {
+            let map = tokio::task::spawn_blocking(move || {
+                let mut out = HashMap::new();
+                for srv in &servers {
+                    if active_ids.contains(&srv.id) {
+                        continue;
+                    }
+                    let conflicts = detect_conflicts(
+                        &srv.id,
+                        srv.server_port,
+                        srv.txadmin_port,
+                        srv.use_txadmin,
+                        &meta,
+                    );
+                    if !conflicts.is_empty() {
+                        out.insert(srv.id.clone(), conflicts);
+                    }
+                }
+                out
+            })
+            .await
+            .unwrap_or_default();
+            port_conflicts.set(map);
+        });
+    });
 
     // Refresh DB name + existence checks OFF the UI thread (every ~10s, never blocking window drag)
     use_effect(move || {
@@ -67,21 +125,6 @@ pub fn DashboardView(
             db_statuses.set(map);
         });
     });
-
-    let running_meta: Vec<(String, String, u16, u16, bool)> = reg
-        .servers
-        .iter()
-        .filter(|s| process_mgr.get_state(&s.id).is_active())
-        .map(|s| {
-            (
-                s.id.clone(),
-                s.name.clone(),
-                s.server_port,
-                s.txadmin_port,
-                s.use_txadmin,
-            )
-        })
-        .collect();
 
     let query = search().trim().to_lowercase();
     let selected_fw = fw_filter();
@@ -208,13 +251,11 @@ pub fn DashboardView(
                             let conflicts = if state.is_active() {
                                 Vec::new()
                             } else {
-                                detect_conflicts(
-                                    &srv.id,
-                                    srv.server_port,
-                                    srv.txadmin_port,
-                                    srv.use_txadmin,
-                                    &running_meta,
-                                )
+                                port_conflicts
+                                    .read()
+                                    .get(&srv.id)
+                                    .cloned()
+                                    .unwrap_or_default()
                             };
                             let conflict_label = conflicts.first().map(|c| c.label.clone());
                             let conflict_server_id = conflicts
